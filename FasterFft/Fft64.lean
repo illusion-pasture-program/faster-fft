@@ -13,8 +13,9 @@ import FasterFft.Fft64Check3
 The best count we found in print for this size is Johnson–Frigo's 1152 (2007).
 
 * `fft64_cost`    : the program has 1140 operations.
-* `fft64_correct` : run on `Re x 0, Im x 0, …, Re x 63, Im x 63`, its outputs are
-                    the real and imaginary parts of `dft 64 x`.
+* `fft64_correct` : run on `Re x 0, Im x 0, …, Re x 63, Im x 63`, the values at the
+                    positions listed in `fft64Outs` are the real and imaginary parts
+                    of `dft 64 x`. No output is rescaled or negated.
 
 The proof is 128 kernel computations (`fft64_col_0` … `fft64_col_127`, in
 `Fft64Check*.lean`): on each unit input, every output of the exact shadow run,
@@ -58,12 +59,9 @@ theorem fft64_ok : DftOK fft64 fft64Outs := by
 set_option maxRecDepth 1000000 in
 /-- **The 1140-operation program computes the 64-point DFT.** -/
 theorem fft64_correct (x : Fin 64 → ℂ) (k : Fin 64) :
-    (⟨(sgn (fft64Outs.getD k (0, false, 0, false)).2.1 : ℝ)
-        * (fft64.run ((List.range 128).map (inp x))).getD
-            (fft64Outs.getD k (0, false, 0, false)).1 0,
-      (sgn (fft64Outs.getD k (0, false, 0, false)).2.2.2 : ℝ)
-        * (fft64.run ((List.range 128).map (inp x))).getD
-            (fft64Outs.getD k (0, false, 0, false)).2.2.1 0⟩ : ℂ) = dft 64 x k :=
+    (⟨(fft64.run ((List.range 128).map (inp x))).getD (fft64Outs.getD k (0, 0)).1 0,
+      (fft64.run ((List.range 128).map (inp x))).getD (fft64Outs.getD k (0, 0)).2 0⟩ : ℂ)
+      = dft 64 x k :=
   dft64_of_ok fft64 fft64Outs fft64_ok x k
 
 end FasterFft

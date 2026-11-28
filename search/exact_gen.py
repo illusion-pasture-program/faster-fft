@@ -426,14 +426,16 @@ def emit_lean(B, y, N, path, name):
         body.append("    " + ", ".join(out[i:i + 4]))
     lines.append("  [\n" + ",\n".join(body) + " ]")
     lines.append("")
-    lines.append(f"/-- Where the outputs are: for each `k`, (position of `Re X k`, is it negated, "
-                 f"position of `Im X k`, is it negated). -/")
-    lines.append(f"def {name}Outs : List (ℕ × Bool × ℕ × Bool) :=")
-    o = [f"({y[k][0][0]}, {'true' if y[k][0][1] < 0 else 'false'}, "
-         f"{y[k][1][0]}, {'true' if y[k][1][1] < 0 else 'false'})" for k in range(N)]
+    # No output is negated (the program has no negation at all); the Lean
+    # statement relies on that, so refuse to emit otherwise.
+    assert all(y[k][c][1] > 0 for k in range(N) for c in (0, 1)), "an output is negated"
+    lines.append(f"/-- Where the outputs are: for each `k`, the positions of `Re X k` and "
+                 f"`Im X k` among the program's values. -/")
+    lines.append(f"def {name}Outs : List (ℕ × ℕ) :=")
+    o = [f"({y[k][0][0]}, {y[k][1][0]})" for k in range(N)]
     body = []
-    for i in range(0, len(o), 3):
-        body.append("    " + ", ".join(o[i:i + 3]))
+    for i in range(0, len(o), 6):
+        body.append("    " + ", ".join(o[i:i + 6]))
     lines.append("  [\n" + ",\n".join(body) + " ]")
     lines.append("")
     lines.append("end FasterFft")

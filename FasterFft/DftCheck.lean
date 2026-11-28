@@ -90,33 +90,31 @@ def specImF (k i : ℕ) : K16 :=
   if i % 2 = 0 then K16.smul (-1) (chebTab.getD (((i / 2 * k) % 64 + 48) % 64) K16.zero)
   else chebTab.getD ((i / 2 * k) % 64) K16.zero
 
-def sgn (b : Bool) : ℤ := if b then -1 else 1
-
 /-- On the unit input `j`, output `k` is right.
-`o = (position of Re, negated?, position of Im, negated?)`. -/
-def colOK (outZ : List Node) (j k : ℕ) (o : ℕ × Bool × ℕ × Bool) : Bool :=
+`o = (position of Re X k, position of Im X k)` among the program's values. -/
+def colOK (outZ : List Node) (j k : ℕ) (o : ℕ × ℕ) : Bool :=
   decide ((outZ.getD o.1 (0, [])).2.map (K16.smul 2)
-      = [K16.smul (sgn o.2.1 * 2 ^ (outZ.getD o.1 (0, [])).1) (specReF k j)]) &&
-  decide ((outZ.getD o.2.2.1 (0, [])).2.map (K16.smul 2)
-      = [K16.smul (sgn o.2.2.2 * 2 ^ (outZ.getD o.2.2.1 (0, [])).1) (specImF k j)])
+      = [K16.smul (2 ^ (outZ.getD o.1 (0, [])).1) (specReF k j)]) &&
+  decide ((outZ.getD o.2 (0, [])).2.map (K16.smul 2)
+      = [K16.smul (2 ^ (outZ.getD o.2 (0, [])).1) (specImF k j)])
 
 /-- The exact shadow run of `p` on the unit input `j` succeeds and all 64
 outputs are right. -/
-def dftColOKspec (p : RProg) (outs : List (ℕ × Bool × ℕ × Bool)) (j : ℕ) : Bool :=
+def dftColOKspec (p : RProg) (outs : List (ℕ × ℕ)) (j : ℕ) : Bool :=
   match p.runZ (basisZ 128 j) with
   | none => false
-  | some outZ => (List.range 64).all fun k => colOK outZ j k (outs.getD k (0, false, 0, false))
+  | some outZ => (List.range 64).all fun k => colOK outZ j k (outs.getD k (0, 0))
 
 /-- The same check, arranged for the kernel (`RProg.runZr`, with forcing). -/
-def dftColOK (p : RProg) (outs : List (ℕ × Bool × ℕ × Bool)) (j : ℕ) : Bool :=
+def dftColOK (p : RProg) (outs : List (ℕ × ℕ)) (j : ℕ) : Bool :=
   forceNodes (basisZ 128 j).reverse fun rev0 =>
     match p.runZr rev0 128 with
     | none => false
     | some rev =>
       forceNodes rev.reverse fun outZ =>
-        (List.range 64).all fun k => colOK outZ j k (outs.getD k (0, false, 0, false))
+        (List.range 64).all fun k => colOK outZ j k (outs.getD k (0, 0))
 
-theorem dftColOK_eq (p : RProg) (outs : List (ℕ × Bool × ℕ × Bool)) (j : ℕ) :
+theorem dftColOK_eq (p : RProg) (outs : List (ℕ × ℕ)) (j : ℕ) :
     dftColOK p outs j = dftColOKspec p outs j := by
   unfold dftColOK dftColOKspec
   simp only [forceNodes_eq]
@@ -129,14 +127,14 @@ theorem dftColOK_eq (p : RProg) (outs : List (ℕ × Bool × ℕ × Bool)) (j : 
   | some outZ => simp
 
 /-- `dftColOK` for the unit inputs `lo, …, lo + len - 1`. -/
-def dftColsOK (p : RProg) (outs : List (ℕ × Bool × ℕ × Bool)) (lo len : ℕ) : Bool :=
+def dftColsOK (p : RProg) (outs : List (ℕ × ℕ)) (lo len : ℕ) : Bool :=
   (List.range len).all fun t => dftColOK p outs (lo + t)
 
 /-- The program is right on all 128 unit inputs. -/
-def DftOK (p : RProg) (outs : List (ℕ × Bool × ℕ × Bool)) : Prop :=
+def DftOK (p : RProg) (outs : List (ℕ × ℕ)) : Prop :=
   ∀ j < 128, dftColOK p outs j = true
 
-theorem dftColsOK_mem {p : RProg} {outs : List (ℕ × Bool × ℕ × Bool)} {lo len : ℕ}
+theorem dftColsOK_mem {p : RProg} {outs : List (ℕ × ℕ)} {lo len : ℕ}
     (h : dftColsOK p outs lo len = true) (j : ℕ) (h1 : lo ≤ j) (h2 : j < lo + len) :
     dftColOK p outs j = true := by
   unfold dftColsOK at h
@@ -232,10 +230,10 @@ theorem dft_im (x : Fin 64 → ℂ) (k : Fin 64) :
 
 /-- One output component on one unit input: from the shadow equality to the real value. -/
 theorem col_value (p : RProg) (j : ℕ) (outZ : List Node)
-    (hrun : p.runZ (basisZ 128 j) = some outZ) (pos : ℕ) (neg : Bool) (F : K16)
+    (hrun : p.runZ (basisZ 128 j) = some outZ) (pos : ℕ) (F : K16)
     (hF : (outZ.getD pos (0, [])).2.map (K16.smul 2)
-      = [K16.smul (sgn neg * 2 ^ (outZ.getD pos (0, [])).1) F]) :
-    (sgn neg : ℝ) * (p.run (basisIn 128 j)).getD pos 0 = F.eval / 2 := by
+      = [K16.smul (2 ^ (outZ.getD pos (0, [])).1) F]) :
+    (p.run (basisIn 128 j)).getD pos 0 = F.eval / 2 := by
   have key := RProg.run_sound_basis p 128 j outZ hrun pos
   have h2 := congrArg (fun f => linR f [1]) hF
   beta_reduce at h2
@@ -245,22 +243,16 @@ theorem col_value (p : RProg) (j : ℕ) (outZ : List Node)
   set E := (outZ.getD pos (0, [])).1
   set val := (p.run (basisIn 128 j)).getD pos 0
   have hE : (2 : ℝ) ^ E ≠ 0 := by positivity
-  have hs : (sgn neg : ℝ) * (sgn neg : ℝ) = 1 := by
-    unfold sgn; split <;> norm_num
   push_cast at h2
-  have h4 : (2 : ℝ) ^ E * (2 * val - sgn neg * F.eval) = 0 := by
+  have h4 : (2 : ℝ) ^ E * (2 * val - F.eval) = 0 := by
     linear_combination h2
   have h5 := (mul_eq_zero.mp h4).resolve_left hE
-  linear_combination ((sgn neg : ℝ) / 2) * h5 + (F.eval / 2) * hs
+  linarith
 
-theorem dftColOK_unpack {p : RProg} {outs : List (ℕ × Bool × ℕ × Bool)} {j : ℕ}
+theorem dftColOK_unpack {p : RProg} {outs : List (ℕ × ℕ)} {j : ℕ}
     (h : dftColOK p outs j = true) (k : ℕ) (hk : k < 64) :
-    (sgn (outs.getD k (0, false, 0, false)).2.1 : ℝ)
-        * (p.run (basisIn 128 j)).getD (outs.getD k (0, false, 0, false)).1 0
-      = (specReF k j).eval / 2 ∧
-    (sgn (outs.getD k (0, false, 0, false)).2.2.2 : ℝ)
-        * (p.run (basisIn 128 j)).getD (outs.getD k (0, false, 0, false)).2.2.1 0
-      = (specImF k j).eval / 2 := by
+    (p.run (basisIn 128 j)).getD (outs.getD k (0, 0)).1 0 = (specReF k j).eval / 2 ∧
+    (p.run (basisIn 128 j)).getD (outs.getD k (0, 0)).2 0 = (specImF k j).eval / 2 := by
   rw [dftColOK_eq] at h
   unfold dftColOKspec at h
   cases hrun : p.runZ (basisZ 128 j) with
@@ -271,33 +263,32 @@ theorem dftColOK_unpack {p : RProg} {outs : List (ℕ × Bool × ℕ × Bool)} {
     have hk' := h k (List.mem_range.mpr hk)
     unfold colOK at hk'
     rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at hk'
-    exact ⟨col_value p j outZ hrun _ _ _ hk'.1, col_value p j outZ hrun _ _ _ hk'.2⟩
+    exact ⟨col_value p j outZ hrun _ _ hk'.1, col_value p j outZ hrun _ _ hk'.2⟩
 
 /-- One output component on a general input, by linearity. -/
-theorem out_value (p : RProg) (x : Fin 64 → ℂ) (pos : ℕ) (neg : Bool) (F : ℕ → K16)
-    (hcol : ∀ j < 128, (sgn neg : ℝ) * (p.run (basisIn 128 j)).getD pos 0 = (F j).eval / 2) :
-    (sgn neg : ℝ) * (p.run ((List.range 128).map (inp x))).getD pos 0
+theorem out_value (p : RProg) (x : Fin 64 → ℂ) (pos : ℕ) (F : ℕ → K16)
+    (hcol : ∀ j < 128, (p.run (basisIn 128 j)).getD pos 0 = (F j).eval / 2) :
+    (p.run ((List.range 128).map (inp x))).getD pos 0
       = (∑ i ∈ Finset.range 128, (F i).eval * inp x i) / 2 := by
-  rw [RProg.run_eq_sum, Finset.mul_sum, Finset.sum_div]
+  rw [RProg.run_eq_sum, Finset.sum_div]
   refine Finset.sum_congr rfl fun j hj => ?_
-  have := hcol j (Finset.mem_range.mp hj)
-  linear_combination (inp x j) * this
+  rw [hcol j (Finset.mem_range.mp hj)]
+  ring
 
-/-- **A program that passes the exact check computes the 64-point DFT.** -/
-theorem dft64_of_ok (p : RProg) (outs : List (ℕ × Bool × ℕ × Bool)) (h : DftOK p outs)
+/-- **A program that passes the exact check computes the 64-point DFT.**
+`outs[k]` gives the positions of `Re X k` and `Im X k` among the program's values. -/
+theorem dft64_of_ok (p : RProg) (outs : List (ℕ × ℕ)) (h : DftOK p outs)
     (x : Fin 64 → ℂ) (k : Fin 64) :
-    (⟨(sgn (outs.getD k (0, false, 0, false)).2.1 : ℝ)
-        * (p.run ((List.range 128).map (inp x))).getD (outs.getD k (0, false, 0, false)).1 0,
-      (sgn (outs.getD k (0, false, 0, false)).2.2.2 : ℝ)
-        * (p.run ((List.range 128).map (inp x))).getD (outs.getD k (0, false, 0, false)).2.2.1 0⟩
-      : ℂ) = dft 64 x k := by
+    (⟨(p.run ((List.range 128).map (inp x))).getD (outs.getD k (0, 0)).1 0,
+      (p.run ((List.range 128).map (inp x))).getD (outs.getD k (0, 0)).2 0⟩ : ℂ)
+      = dft 64 x k := by
   apply Complex.ext
   · dsimp only
-    rw [out_value p x _ _ (specReF k) (fun j hj => (dftColOK_unpack (h j hj) k k.2).1),
+    rw [out_value p x _ (specReF k) (fun j hj => (dftColOK_unpack (h j hj) k k.2).1),
       specRe_sum, dft_re]
     ring
   · dsimp only
-    rw [out_value p x _ _ (specImF k) (fun j hj => (dftColOK_unpack (h j hj) k k.2).2),
+    rw [out_value p x _ (specImF k) (fun j hj => (dftColOK_unpack (h j hj) k k.2).2),
       specIm_sum, dft_im]
     ring
 

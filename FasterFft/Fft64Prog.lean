@@ -299,30 +299,19 @@ def fft64 : RProg :=
     .add 957 1250, .sub 957 1250, .add 959 1253, .sub 959 1253,
     .add 956 1256, .sub 956 1256, .add 958 1259, .sub 958 1259 ]
 
-/-- Where the outputs are: for each `k`, (position of `Re X k`, is it negated, position of `Im X k`, is it negated). -/
-def fft64Outs : List (ℕ × Bool × ℕ × Bool) :=
+/-- Where the outputs are: for each `k`, the positions of `Re X k` and `Im X k` among the program's values. -/
+def fft64Outs : List (ℕ × ℕ) :=
   [
-    (964, false, 966, false), (984, false, 986, false), (1004, false, 1006, false),
-    (1024, false, 1026, false), (1044, false, 1046, false), (1064, false, 1066, false),
-    (1084, false, 1086, false), (1104, false, 1106, false), (1120, false, 1122, false),
-    (1140, false, 1142, false), (1160, false, 1162, false), (1180, false, 1182, false),
-    (1200, false, 1202, false), (1220, false, 1222, false), (1240, false, 1242, false),
-    (1260, false, 1262, false), (969, false, 971, false), (989, false, 991, false),
-    (1009, false, 1011, false), (1029, false, 1031, false), (1049, false, 1051, false),
-    (1069, false, 1071, false), (1089, false, 1091, false), (1109, false, 1111, false),
-    (1125, false, 1127, false), (1145, false, 1147, false), (1165, false, 1167, false),
-    (1185, false, 1187, false), (1205, false, 1207, false), (1225, false, 1227, false),
-    (1245, false, 1247, false), (1265, false, 1267, false), (965, false, 967, false),
-    (985, false, 987, false), (1005, false, 1007, false), (1025, false, 1027, false),
-    (1045, false, 1047, false), (1065, false, 1067, false), (1085, false, 1087, false),
-    (1105, false, 1107, false), (1121, false, 1123, false), (1141, false, 1143, false),
-    (1161, false, 1163, false), (1181, false, 1183, false), (1201, false, 1203, false),
-    (1221, false, 1223, false), (1241, false, 1243, false), (1261, false, 1263, false),
-    (968, false, 970, false), (988, false, 990, false), (1008, false, 1010, false),
-    (1028, false, 1030, false), (1048, false, 1050, false), (1068, false, 1070, false),
-    (1088, false, 1090, false), (1108, false, 1110, false), (1124, false, 1126, false),
-    (1144, false, 1146, false), (1164, false, 1166, false), (1184, false, 1186, false),
-    (1204, false, 1206, false), (1224, false, 1226, false), (1244, false, 1246, false),
-    (1264, false, 1266, false) ]
+    (964, 966), (984, 986), (1004, 1006), (1024, 1026), (1044, 1046), (1064, 1066),
+    (1084, 1086), (1104, 1106), (1120, 1122), (1140, 1142), (1160, 1162), (1180, 1182),
+    (1200, 1202), (1220, 1222), (1240, 1242), (1260, 1262), (969, 971), (989, 991),
+    (1009, 1011), (1029, 1031), (1049, 1051), (1069, 1071), (1089, 1091), (1109, 1111),
+    (1125, 1127), (1145, 1147), (1165, 1167), (1185, 1187), (1205, 1207), (1225, 1227),
+    (1245, 1247), (1265, 1267), (965, 967), (985, 987), (1005, 1007), (1025, 1027),
+    (1045, 1047), (1065, 1067), (1085, 1087), (1105, 1107), (1121, 1123), (1141, 1143),
+    (1161, 1163), (1181, 1183), (1201, 1203), (1221, 1223), (1241, 1243), (1261, 1263),
+    (968, 970), (988, 990), (1008, 1010), (1028, 1030), (1048, 1050), (1068, 1070),
+    (1088, 1090), (1108, 1110), (1124, 1126), (1144, 1146), (1164, 1166), (1184, 1186),
+    (1204, 1206), (1224, 1226), (1244, 1246), (1264, 1266) ]
 
 end FasterFft
