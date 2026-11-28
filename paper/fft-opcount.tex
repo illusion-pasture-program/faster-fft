@@ -150,7 +150,7 @@ four outputs is then multiplied by $\nu_k/T_{k+jN/4}$.
 \end{description}
 The quarter-size calls are always of type \textsf{S}. With all leaf scales equal to $1$
 this is the algorithm of~\cite{jf} and has their operation count; our generator reproduces
-their Table~I exactly for $N=64,\dots,8192$ when the modification of
+their Table~I exactly for $N=64,\dots,16384$ when the modification of
 Section~\ref{sec:construction} is switched off.
 
 \subsection{Walsh--Hadamard blocks}
@@ -212,8 +212,8 @@ a scale that was $1$ is now $2$ or $\tfrac12$. The net saving is $12$.
 \paragraph{How many layers.} For each $N$ we tried every assignment of a number of layers
 $t\le\lfloor b/3\rfloor$ to each block size $b$. For $N\le4096$ one layer for every $b\ge3$
 was best; at $N=2048$ and $4096$ two layers on the $64$-point blocks lose a few operations
-to scale mismatches between neighbouring blocks. At $N=8192$ two layers on the $64$- and
-$128$-point blocks are best. We did not explore assignments that differ between blocks of
+to scale mismatches between neighbouring blocks. At $N=8192$ and $16384$ two layers on the
+$64$- and $128$-point blocks are best. We did not explore assignments that differ between blocks of
 the same size.
 
 \section{Operation counts}\label{sec:counts}
@@ -244,8 +244,9 @@ Table~\ref{tab:counts} gives the counts. They are obtained by generating each pr
 explicit list of real operations and counting the list. Each program was run on random
 input and compared with a library FFT; the relative error is at most $10^{-15}$. For
 $N\le32$ the construction gives nothing: there are no blocks of size $8$ at $N\le16$, and
-the single one at $N=32$ costs more in rescaling than it saves. Beyond the table, at
-$N=8192$ the count is $356\,016$ against $364\,680$ ($2.38\%$ fewer).
+the single one at $N=32$ costs more in rescaling than it saves. Beyond the table, the
+counts are $356\,016$ against $364\,680$ at $N=8192$ ($2.38\%$ fewer) and $771\,692$ against
+$791\,264$ at $N=16384$ ($2.47\%$ fewer).
 
 \paragraph{Comparison with paying for the scale.} If each block's outputs are multiplied
 back to the exact transform, as in~\cite{ar,sussman}, the same substitution first beats
