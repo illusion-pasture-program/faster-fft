@@ -1,0 +1,420 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{url}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{observation}{Observation}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\re}{\operatorname{Re}}
+\newcommand{\im}{\operatorname{Im}}
+
+\title{Fewer arithmetic operations for power-of-two FFTs at sizes 64 to 4096,\\
+with a machine-checked 64-point instance}
+\author{[Author name]\thanks{[Affiliation or ``Independent researcher''; contact address.]
+Code, generated programs and Lean proofs:
+\texttt{https://github.com/illusion-pasture-program/faster-fft}.}}
+\date{Draft of 28 November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We give explicit real straight-line programs for the complex discrete Fourier transform of
+size $N=2^m$, $6\le m\le 12$, that use fewer real additions and multiplications than the
+counts of Van Buskirk and of Johnson and Frigo (2007), which have been the reference values
+for these sizes: $1140$ operations instead of $1152$ at $N=64$, and between $2.0\%$ and
+$2.7\%$ fewer for $N=128,\dots,4096$. Every addition, subtraction and multiplication by a
+constant is charged, including multiplications by $1/2$. The programs combine three known
+ingredients: the scaled (``modified'') split-radix FFT, the regrouping of its input-side
+additions into Walsh--Hadamard transforms due to Alman and Rao, and a recently published
+$20$-operation circuit for $\tfrac12 H_8$. The new observation is that the factor $\tfrac12$
+left by that circuit need not be undone: it can be carried in the scale factors that the
+modified split-radix algorithm already maintains, at a cost only where a multiplier used to
+be exactly~$1$. This moves the break-even size from about $2^{18}$ (or $2^{48}$ for the
+original Alman--Rao construction) down to $64$. The $64$-point program, with $1140$
+operations, is proved correct in Lean~4 with Mathlib against the defining sum of the DFT;
+the larger sizes are counted mechanically and checked numerically. We make no claim of
+optimality, and none about running time.
+\end{abstract}
+
+\section{Introduction}
+
+The number of real arithmetic operations needed to compute the discrete Fourier transform
+(DFT) of a power-of-two length has a long history. Split radix~\cite{yavne,duhamel} uses
+$4N\log_2 N-6N+8$ real additions and multiplications and held the record for over thirty
+years. Van Buskirk, and then Lundy and Van Buskirk~\cite{lundy}, Bernstein~\cite{bernstein}
+and Johnson and Frigo~\cite{jf}, lowered the leading constant to $34/9$; all three give the
+same exact counts, which first differ from split radix at $N=64$. Sergeev~\cite{sergeev}
+obtained $3.76875\,N\log_2N+O(N\log\log N)$ by a different choice of weights, without exact
+counts at any finite size. Alman and Rao~\cite{ar} obtained $\tfrac{15}{4}N\log_2N+O(N)$ by
+replacing the additions of the modified split-radix algorithm with a faster Walsh--Hadamard
+transform (WHT); as we compute in Section~\ref{sec:counts}, their exact count does not fall
+below that of~\cite{jf} until about $N=2^{48}$. In autumn 2026 several preprints claimed
+exact DFT circuits of size $o(N\log N)$~\cite{openai,yaoliu}; these are asymptotic
+statements with very large constants and give no circuits at the sizes considered here.
+
+This note is about exact counts at sizes that are actually used.
+
+\paragraph{Results.}
+\begin{enumerate}
+\item Explicit programs for $N=64,\dots,4096$ with the operation counts of
+Table~\ref{tab:counts}, all below~\cite{jf}, and below the totals implied by the disputed
+counts of~\cite{zheng} (Section~\ref{sec:related}).
+\item A simple reason why they exist (Observation~\ref{obs:absorb}): three of the four
+routines of the modified split-radix algorithm multiply every value they handle by a general
+constant, so an extra power of two in the scale of their inputs costs nothing there.
+\item A formal proof, checked by the Lean~4 kernel, that the $64$-point program has $1140$
+operations and computes the DFT exactly (Section~\ref{sec:lean}).
+\end{enumerate}
+
+\paragraph{What is not new.} The scaled split-radix algorithm is from
+\cite{lundy,bernstein,jf}; the regrouping into Walsh--Hadamard blocks and the reduction
+from WHT cost to DFT cost are from~\cite{ar}; the $20$-operation circuit is
+from~\cite{sussman}, whose author notes that his count ``has not been put through'' the
+Alman--Rao reduction. Substituting that circuit into~\cite{ar} is an evident step. Doing
+so directly, with the rescaling paid for, gains nothing below $N=2^{18}$
+(Section~\ref{sec:counts}); the contribution here is how to avoid paying for it.
+
+\section{Cost model}\label{sec:model}
+
+A program is a sequence of operations on real numbers, each of the form $a+b$, $a-b$ or
+$\alpha\cdot a$, where $a,b$ are inputs or earlier results and $\alpha$ is a real constant
+fixed in advance. The \emph{cost} is the number of operations. In particular a
+multiplication by $2$ or by $1/2$ costs one operation, as in~\cite{jf,ar}. The input is
+$\re x_0,\im x_0,\dots,\re x_{N-1},\im x_{N-1}$ and the outputs are $\re X_k$, $\im X_k$
+with $X_k=\sum_{j}x_j\,\omega_N^{jk}$, $\omega_N=e^{-2\pi i/N}$.
+
+Counts in the literature allow free negation, and so does our generator. The programs
+reported here happen not to need it: in the $64$-point program every output is a value of
+the program, not the negative of one, and the formal statement in Section~\ref{sec:lean}
+involves no negation.
+
+\section{Background}
+
+\subsection{Conjugate-pair split radix in rotation form}
+
+Let $U=\mathrm{DFT}_{N/2}\big((x_{2j})_j\big)$. Following~\cite{ar}, set
+\[
+P=\mathrm{DFT}_{N/4}\big((x_{4j+1}+x_{4j-1})_j\big),\qquad
+M=\mathrm{DFT}_{N/4}\big((x_{4j+1}-x_{4j-1})_j\big),
+\]
+indices taken modulo $N$. With $c=\cos(2\pi k/N)$, $s=\sin(2\pi k/N)$ and $0\le k<N/4$,
+\begin{align*}
+R_1&=c\,\re P_k+s\,\im M_k, & I_1&=c\,\im P_k-s\,\re M_k,\\
+R_2&=s\,\re P_k-c\,\im M_k, & I_2&=s\,\im P_k+c\,\re M_k,
+\end{align*}
+\begin{align*}
+X_k&=U_k+(R_1+iI_1), & X_{k+N/2}&=U_k-(R_1+iI_1),\\
+X_{k+N/4}&=U_{k+N/4}-(R_2+iI_2), & X_{k+3N/4}&=U_{k+N/4}+(R_2+iI_2).
+\end{align*}
+So the transform consists of the input additions $x_{4j+1}\pm x_{4j-1}$, two plane rotations
+per $k$, and eight real additions per $k$. Counting a rotation as four multiplications and
+two additions gives the split-radix count. For $k=0$ the rotations are trivial and for
+$k=N/8$ they cost two additions and two multiplications.
+
+\subsection{Scale factors}
+
+The modified split-radix algorithm~\cite{jf} stores the outputs of sub-transforms divided by
+real factors. With $k_4=k \bmod N/4$,
+\[
+s_{N,k}=\begin{cases}1,&N\le 4,\\
+s_{N/4,k_4}\cos(2\pi k_4/N),&k_4\le N/8,\\
+s_{N/4,k_4}\sin(2\pi k_4/N),&\text{otherwise.}\end{cases}
+\]
+There are four mutually recursive routines. We describe them in the rotation form above and
+slightly more generally than in~\cite{jf}: a routine returns values $\tilde X_k$ together
+with scales $g_k>0$, meaning $X_k=g_k\tilde X_k$. Let $g^{P}_k$ be the scale of $P_k$ and
+$M_k$ (the two quarter-size calls are of the same type and have equal scales), and let
+$\nu_k=g^P_k\,s_{N,k}/s_{N/4,k}$ for $0\le k<N/4$.
+\begin{description}
+\item[\textsf{F}] (unscaled output). Rotations are computed directly at scale $1$; $U$ comes
+from \textsf{F}.
+\item[\textsf{S}] (output at scale $\nu_{k\bmod N/4}$). Rotations are computed at scale
+$\nu_k$; one of the two coefficients of each output is then $\pm1$, which saves two
+multiplications per rotation. $U$ is requested from \textsf{S2} at scale
+$\nu_{k \bmod N/4}$.
+\item[\textsf{S2}] (output at prescribed scales $T_k$ with $T_{k+N/2}=T_k$). $R_1,I_1$ are
+computed directly at scale $T_k$ and $R_2,I_2$ at scale $T_{k+N/4}$, with general
+coefficients. $U$ is requested from \textsf{S4} at scales $T$.
+\item[\textsf{S4}] (output at prescribed scales $T_k$). Rotations are computed at scale
+$\nu_k$ as in \textsf{S}, $U$ is requested from \textsf{S2} at scale $\nu$, and each of the
+four outputs is then multiplied by $\nu_k/T_{k+jN/4}$.
+\end{description}
+The quarter-size calls are always of type \textsf{S}. With all leaf scales equal to $1$
+this is the algorithm of~\cite{jf} and has their operation count; our generator reproduces
+their Table~I exactly for $N=64,\dots,16384$ when the modification of
+Section~\ref{sec:construction} is switched off.
+
+\subsection{Walsh--Hadamard blocks}
+
+Unrolling the recursion, the input of every sub-transform is a signed sum of original
+inputs, produced only by the additions $x_{4j+1}\pm x_{4j-1}$. Alman and Rao~\cite{ar}
+observe that these additions can all be performed first, and that together they form a
+direct sum of Walsh--Hadamard transforms $H_{2^b}$ of various sizes $2^b$: the leaves of the
+recursion that are reached by the same sequence of ``even'' and ``quarter'' steps, and that
+differ only in the choices between $P$ and $M$, receive the $2^b$ outputs of one $H_{2^b}$
+applied to $2^b$ of the original inputs, where $b$ is the number of quarter steps. Computed
+by butterflies, a block costs $b\,2^b$ complex additions, and the total is unchanged.
+
+\subsection{A 20-operation circuit for $\tfrac12H_8$}
+
+Sussman~\cite{sussman} gives a circuit with $19$ additions or subtractions and one halving
+that maps $x\in V^8$ to $\tfrac12H_8x$, for any vector space $V$ over a field of
+characteristic $\neq 2$. Butterflies need $24$ operations for $H_8x$. We re-verified this
+circuit in Lean (Section~\ref{sec:lean}).
+
+\section{The construction}\label{sec:construction}
+
+\paragraph{Blocks.} We form the blocks as in~\cite{ar}, with one change: the size-$2$ base
+transform $(x_0,x_1)\mapsto(x_0+x_1,x_0-x_1)$ is treated as one more Hadamard level and
+merged into its block. In~\cite{ar} it is kept outside ($H'_2=I_2$). The merge doubles the
+size of the affected blocks; at $N=64$ it yields four blocks of size $8$ where there would
+otherwise be one.
+
+\paragraph{Scaled blocks.} A block with $b\ge3$ is computed by one layer of the circuit of
+\cite{sussman} on three of its $b$ index bits and butterflies on the remaining $b-3$. Its
+outputs are $\tfrac12H_{2^b}$ of its inputs. We do not multiply them by $2$. Instead the
+leaf of the recursion that receives such an output records the scale $g=2$.
+
+\paragraph{Propagation.} The four routines are then run exactly as described above, with
+these leaf scales.
+
+\begin{observation}\label{obs:absorb}
+Multiply the scales of all outputs of a sub-transform by a constant $\lambda>0$. Then the
+number of operations of the routine that consumes it changes only at multiplications whose
+constant was, or becomes, $\pm1$:
+\begin{itemize}
+\item in \textsf{F} and \textsf{S2} the rotation coefficients are general, and are replaced
+by $\lambda$ times themselves;
+\item in \textsf{S4} the same holds for the final multiplications by $\nu_k/T_{k+jN/4}$;
+\item in \textsf{S} the scale $\nu$ is multiplied by $\lambda$, the tangent form of the
+rotation is unaffected, and the new scale is passed on to the \textsf{S2} call that supplies
+$U$ and to the caller.
+\end{itemize}
+The two quarter-size calls of a node are isomorphic, so their scales always agree.
+\end{observation}
+
+The multiplications that are exactly $1$ in~\cite{jf} are those at $k=0$ and a few at the
+base of the recursion. These are where the construction pays. At $N=64$ the accounting is:
+the algorithm of~\cite{jf} uses $912$ additions and $240$ multiplications; ours uses $872$
+and $268$. Four blocks each save five complex additions ($40$ real additions); each needs
+one complex halving ($8$ real multiplications); and $20$ real multiplications appear where
+a scale that was $1$ is now $2$ or $\tfrac12$. The net saving is $12$.
+
+\paragraph{How many layers.} For each $N$ we tried every assignment of a number of layers
+$t\le\lfloor b/3\rfloor$ to each block size $b$. For $N\le4096$ one layer for every $b\ge3$
+was best; at $N=2048$ and $4096$ two layers on the $64$-point blocks lose a few operations
+to scale mismatches between neighbouring blocks. At $N=8192$ two layers on the $64$- and
+$128$-point blocks are best. We did not explore assignments that differ between blocks of
+the same size.
+
+\section{Operation counts}\label{sec:counts}
+
+\begin{table}[t]
+\centering
+\begin{tabular}{rrrrrrr}
+\hline
+$N$ & \cite{jf} & this note & additions & multiplications & saved & \% \\
+\hline
+32 & 456 & 456 & 372 & 84 & 0 & 0.00\\
+64 & 1152 & \textbf{1140} & 872 & 268 & 12 & 1.04\\
+128 & 2792 & \textbf{2736} & 2054 & 682 & 56 & 2.01\\
+256 & 6552 & \textbf{6384} & 4748 & 1636 & 168 & 2.56\\
+512 & 15048 & \textbf{14644} & 10810 & 3834 & 404 & 2.68\\
+1024 & 33968 & \textbf{33068} & 24288 & 8780 & 900 & 2.65\\
+2048 & 75688 & \textbf{73784} & 53966 & 19818 & 1904 & 2.52\\
+4096 & 166856 & \textbf{162920} & 118772 & 44148 & 3936 & 2.36\\
+\hline
+\end{tabular}
+\caption{Real operations for the complex DFT of size $N$. ``Multiplications'' includes the
+multiplications by $1/2$. The $N=64$ row is proved in Lean; the others are counted from the
+generated programs and checked numerically.}
+\label{tab:counts}
+\end{table}
+
+Table~\ref{tab:counts} gives the counts. They are obtained by generating each program as an
+explicit list of real operations and counting the list. Each program was run on random
+input and compared with a library FFT; the relative error is at most $10^{-15}$. For
+$N\le32$ the construction gives nothing: there are no blocks of size $8$ at $N\le16$, and
+the single one at $N=32$ costs more in rescaling than it saves. Beyond the table, at
+$N=8192$ the count is $356\,016$ against $364\,680$ ($2.38\%$ fewer).
+
+\paragraph{Comparison with paying for the scale.} If each block's outputs are multiplied
+back to the exact transform, as in~\cite{ar,sussman}, the same substitution first beats
+\cite{jf} at $N=2^{18}$ ($16\,621\,328$ against $16\,621\,840$ operations), because the
+blocks inside a size-$N$ transform have size at most about $\sqrt N$ and the exact
+$8^j$-point WHT of~\cite{sussman} beats butterflies only from $512$ points. The construction
+of~\cite{ar} with its own $23$-operation step coincides with~\cite{jf} for all $N<2^{48}$
+by the same computation. These two statements come from the recurrences of
+\cite{jf,ar,sussman}, not from generated programs.
+
+\paragraph{Asymptotics.} With blocks computed by $\lfloor b/3\rfloor$ layers the leading
+constant is $\tfrac23\cdot\tfrac56+\tfrac{28}{9}=\tfrac{11}{3}$ by Lemma~1.1 of~\cite{ar}.
+This is below $\tfrac{15}{4}$ but is superseded, as an asymptotic statement, by
+\cite{openai,yaoliu}. We do not regard it as a result of this note.
+
+\section{Formal verification of the 64-point program}\label{sec:lean}
+
+The $64$-point program was regenerated with every constant exact. All constants lie in
+$\mathbb{Q}(\eta)$, $\eta=2\cos(2\pi/64)$, and are written as $\big(\sum_{j<16}c_j\eta^j\big)/2^e$
+with $c_j\in\Z$. In Lean~4~\cite{lean} with Mathlib~\cite{mathlib}:
+
+\begin{theorem}[\texttt{fft64\_cost}, \texttt{fft64\_correct}]
+The program \texttt{fft64} is a list of $1140$ operations of the three kinds of
+Section~\ref{sec:model} ($872$ additions or subtractions and $268$ multiplications by
+constants). For every $x:\{0,\dots,63\}\to\C$ and every $k$, when the program is run on
+$\re x_0,\im x_0,\dots,\re x_{63},\im x_{63}$, the values at the two positions listed for
+$k$ are the real and imaginary parts of $\sum_{j=0}^{63}x_j\,e^{-2\pi i jk/64}$.
+\end{theorem}
+
+The proof depends only on the axioms \texttt{propext}, \texttt{Classical.choice} and
+\texttt{Quot.sound}; it uses neither \texttt{native\_decide} nor any added axiom. Its
+structure is as follows.
+\begin{enumerate}
+\item \emph{Arithmetic in $\Z[\eta]$.} Elements are $16$-tuples of integers. Multiplication
+by $\eta$ uses $\eta^{16}=16\eta^{14}-104\eta^{12}+352\eta^{10}-660\eta^{8}+672\eta^{6}
+-336\eta^{4}+64\eta^{2}-2$, which is proved from four applications of the double-angle
+formula and $\cos(\pi/2)=0$.
+\item \emph{Shadow semantics.} Alongside the real run of a program we define a computable
+run that tracks each value as an element of $\Z[\eta]$ with a power-of-two denominator. A
+soundness theorem states that the real value equals the evaluation of its shadow.
+\item \emph{One input at a time.} The shadow is run on each of the $128$ unit inputs. That
+the real run is linear in its input is proved once, by induction on the program.
+\item \emph{Specification.} The values $2\cos(2\pi m/64)$, $m<64$, are given as a table in
+$\Z[\eta]$ and proved correct through the recurrence
+$2\cos((m+2)\theta)=\eta\cdot2\cos((m+1)\theta)-2\cos(m\theta)$. A general theorem states
+that a program passing the $128$ checks computes \texttt{dft 64}, the defining sum.
+\item \emph{The checks.} Each of the $128$ shadow runs is one kernel computation of about
+fourteen seconds. To keep the kernel from re-evaluating shared subterms, every intermediate
+value is forced to a literal before use; the forced evaluator is proved equal to the plain
+one.
+\end{enumerate}
+Nothing produced by the search or by the program generator is trusted: a wrong program or a
+wrong table would make a check fail. The same framework, over $\mathbb{Q}$, verifies the
+$20$-operation circuit of~\cite{sussman} and the $23$-operation step of~\cite{ar}.
+
+What is \emph{not} formalised: the programs for $N\ge128$; the general construction of
+Section~\ref{sec:construction}; and any statement comparing $1140$ with the literature.
+
+\section{Related work and the status of the comparison}\label{sec:related}
+
+The counts $1152$, $2792$, $6552$, $15048$, $33968,\dots$ appear identically in
+\cite{jf} (Table~I) and~\cite{bernstein}, and are attributed there also to Van Buskirk and
+to~\cite{lundy}. The codelets generated by FFTW~\cite{fftw} for $n=8,16,32,64$ use
+$56,168,456,1160$ operations (without fused multiply-add), i.e.\ split radix. Haynal and
+Haynal~\cite{haynal} searched FFT flow graphs with unit-modulus twiddle factors by SMT
+solving and found nothing below $1160$, $2824$, $6616$, $15128$ for $N=64,\dots,512$.
+
+Zheng, Li and Li~\cite{zheng} claim fewer multiplications than~\cite{jf} for true (unscaled)
+DFTs built on a scaled radix-$2/8$ transform. Their paper prints multiplication counts and
+recurrences but no totals. From their recurrences we compute totals of $15032$, $33920$,
+$75544$, $166456$ for $N=512,\dots,4096$ for their radix-$2/4$ variant (equal to~\cite{jf}
+for $N\le256$), and $1148$ at $N=64$ for their radix-$2/8$ variant. Sergeev~\cite{sergeev}
+states that these counts omit operations and that the corrected leading constant is
+$3\tfrac{19}{24}$, above $\tfrac{34}{9}$; and the recurrence behind $1148$ disagrees with
+the paper's own count of butterflies, which gives $1160$. In either reading all of these
+totals exceed those of Table~\ref{tab:counts}.
+
+Sergeev's construction~\cite{sergeev} improves the leading constant to $3.76875$ with an
+unquantified $O(N\log\log N)$ term and base circuits that begin at order $2^7$; it gives no
+finite counts, and we do not know whether it beats~\cite{jf} at any $N\le4096$. It changes
+the multiplications only, so it may be compatible with the construction here; we have not
+tried.
+
+We searched for the specific numbers of Table~\ref{tab:counts} and for the idea of carrying
+the WHT scale in the FFT's scale factors, and found neither. The search was broad but not
+exhaustive.
+
+\section{Limitations and questions}
+
+\begin{itemize}
+\item No lower bounds. A mixed-integer search over all real scale factors of conjugate-pair
+split radix confirms $56$, $168$, $456$ as optimal within that family for $N=8,16,32$, but
+says nothing outside it.
+\item The count is not running time. On current processors FFT speed is governed by memory
+access and vectorisation, and~\cite{sussman} reports that its circuit gives at most a few
+percent on a WHT. We have not measured anything.
+\item Numerical behaviour is not analysed. The scale factors are those of~\cite{jf}
+multiplied by small powers of two.
+\item Only $N=64$ is formally verified. The per-size kernel computation would not scale far;
+larger sizes call for a proof of the general construction.
+\item Is there a cheaper $16$-point step up to a common factor (\cite{sussman} asks for
+$53$ operations), or a per-block choice of layers that does better than one layer
+everywhere? Can the construction be combined with~\cite{sergeev}?
+\end{itemize}
+
+\section*{Use of AI and acknowledgements}
+
+The search programs, the program generator, the Lean development and the first draft of
+this text were produced by an AI system (Claude, Anthropic) working under the author's
+direction, and the literature search was carried out by the same system. The author has
+[reviewed / not yet independently reviewed --- to be stated accurately before submission]
+the Lean statements of Section~\ref{sec:lean} and takes responsibility for the content.
+The $20$-operation circuit on which the result rests is due to J.~Sussman~\cite{sussman}.
+
+\begin{thebibliography}{99}
+
+\bibitem{ar} J.~Alman and K.~Rao, Faster Walsh--Hadamard and discrete Fourier transforms
+from matrix non-rigidity, \emph{Proc.\ 55th ACM Symposium on Theory of Computing (STOC)},
+2023. arXiv:2211.06459.
+
+\bibitem{bernstein} D.~J.~Bernstein, The tangent FFT, in \emph{Applied Algebra, Algebraic
+Algorithms and Error-Correcting Codes (AAECC-17)}, Lecture Notes in Computer Science 4851,
+Springer, 2007, pp.~291--300.
+
+\bibitem{duhamel} P.~Duhamel and H.~Hollmann, Split-radix FFT algorithm,
+\emph{Electronics Letters} 20(1) (1984), 14--16.
+
+\bibitem{fftw} M.~Frigo and S.~G.~Johnson, The design and implementation of FFTW3,
+\emph{Proceedings of the IEEE} 93(2) (2005), 216--231.
+
+\bibitem{haynal} S.~Haynal and H.~Haynal, Generating and searching families of FFT
+algorithms, \emph{Journal on Satisfiability, Boolean Modeling and Computation} 7(4) (2011),
+145--187. arXiv:1103.5740.
+
+\bibitem{jf} S.~G.~Johnson and M.~Frigo, A modified split-radix FFT with fewer arithmetic
+operations, \emph{IEEE Transactions on Signal Processing} 55(1) (2007), 111--119.
+
+\bibitem{lean} L.~de~Moura and S.~Ullrich, The Lean~4 theorem prover and programming
+language, in \emph{Automated Deduction -- CADE 28}, Lecture Notes in Computer Science 12699,
+Springer, 2021, pp.~625--635.
+
+\bibitem{lundy} T.~Lundy and J.~Van~Buskirk, A new matrix approach to real FFTs and
+convolutions of length $2^k$, \emph{Computing} 80(1) (2007), 23--45.
+
+\bibitem{mathlib} The mathlib Community, The Lean mathematical library, in \emph{Proc.\ 9th
+ACM SIGPLAN International Conference on Certified Programs and Proofs (CPP)}, 2020,
+pp.~367--381.
+
+\bibitem{openai} OpenAI, Finite tensor savings and exact Fourier circuits, preprint,
+25~September 2026, \url{https://github.com/openai/math}.
+
+\bibitem{sergeev} I.~S.~Sergeev, On the real complexity of a complex DFT, \emph{Problems of
+Information Transmission} 53(3) (2017), 284--293.
+
+\bibitem{sussman} J.~Sussman, The Walsh--Hadamard transform with fewer operations,
+revision~2, 22~October 2026,
+\url{https://github.com/jacobalansussman/wht-fewer-operations}.
+
+\bibitem{yaoliu} Yao and Liu, A numerical refinement of an exact discrete Fourier transform
+bound, arXiv:2611.01257, 2026.
+
+\bibitem{yavne} R.~Yavne, An economical method for calculating the discrete Fourier
+transform, in \emph{Proc.\ AFIPS Fall Joint Computer Conference}, vol.~33, 1968,
+pp.~115--125.
+
+\bibitem{zheng} W.~Zheng, K.~Li and K.~Li, Scaled radix-2/8 algorithm for efficient
+computation of length-$N=2^m$ DFTs, \emph{IEEE Transactions on Signal Processing} 62(10)
+(2014).
+
+\end{thebibliography}
+
+\end{document}
