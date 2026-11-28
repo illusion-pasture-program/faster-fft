@@ -3,21 +3,65 @@
 ## 2026-11-28: explicit FFT circuits below Johnson–Frigo at N = 64 … 4096
 
 **Claim.** For every N = 2^m with 6 ≤ m ≤ 12 we have an explicit real straight-line
-program for the complex DFT of size N with fewer real operations than the Johnson–Frigo
-2007 count, which is the lowest exact count we found in print for these sizes.
+program for the complex DFT of size N with fewer real operations than every exact count
+we found in print for these sizes (see "Literature check" below for what was searched).
 
-| N | Johnson–Frigo 2007 | ours | saved | % |
-|---|---|---|---|---|
-| 32 | 456 | 456 | 0 | 0.00 |
-| 64 | 1,152 | **1,140** | 12 | 1.04 |
-| 128 | 2,792 | **2,736** | 56 | 2.01 |
-| 256 | 6,552 | **6,384** | 168 | 2.56 |
-| 512 | 15,048 | **14,644** | 404 | 2.68 |
-| 1024 | 33,968 | **33,068** | 900 | 2.65 |
-| 2048 | 75,688 | **73,784** | 1,904 | 2.52 |
-| 4096 | 166,856 | **162,920** | 3,936 | 2.36 |
+| N | Johnson–Frigo 2007 | Zheng–Li–Li 2014, best implied (disputed) | ours | saved vs J–F | % |
+|---|---|---|---|---|---|
+| 32 | 456 | – | 456 | 0 | 0.00 |
+| 64 | 1,152 | 1,148 | **1,140** | 12 | 1.04 |
+| 128 | 2,792 | 2,792 | **2,736** | 56 | 2.01 |
+| 256 | 6,552 | 6,552 | **6,384** | 168 | 2.56 |
+| 512 | 15,048 | 15,032 | **14,644** | 404 | 2.68 |
+| 1024 | 33,968 | 33,920 | **33,068** | 900 | 2.65 |
+| 2048 | 75,688 | 75,544 | **73,784** | 1,904 | 2.52 |
+| 4096 | 166,856 | 166,456 | **162,920** | 3,936 | 2.36 |
 
 Reproduce: `cd search && python whufft_best.py 5 12`.
+
+## Literature check (2026-11-28)
+
+Three research passes, each told to refute the claim, plus direct reads of the key sources.
+
+**Baselines confirmed from the sources.**
+- Johnson–Frigo 2007 Table I, Bernstein's "The tangent FFT" (2007) and Van Buskirk's
+  original result all give exactly 1152, 2792, 6552, 15048, 33968, … and 56, 168, 456 at
+  N = 8, 16, 32.
+- FFTW's generated codelets (non-FMA): 56, 168, 456, 1160 at n = 8 … 64, i.e. split radix.
+- Haynal & Haynal 2011 (SMT search, unit-modulus twiddles): best 1160, 2824, 6616, 15128 at
+  N = 64 … 512; nothing below Johnson–Frigo.
+
+**A rival we had missed: Zheng, Li, Li, IEEE TSP 62(10), 2014** ("Scaled radix-2/8 …").
+It claims fewer multiplications than Johnson–Frigo for true DFTs. The paper prints
+multiplication counts and recurrences but no totals; the column above is computed from its
+recurrences (37), (38), (56), taking the lower of its two unscaled variants at each size.
+The NR24FFT multiplication counts so computed reproduce the paper's Table V exactly.
+- Sergeev (2017) says these counts omit operations ("apparently not all operations are
+  counted") and that the corrected constant is 3 19/24, not a record.
+- The 1,148 at N = 64 comes from formula (38), which disagrees with the paper's own
+  butterfly counts; with those it is 1,160.
+- Either way, every Zheng et al. figure is above ours.
+
+**Prior art for the idea.** None found.
+- The repository of the 20-operation step states "Any count for the Fourier transform …
+  My count has not been put through that", and lists plugging 5/6 into Alman–Rao's lemma as
+  an untried lead ("Nothing was tried").
+- Alman–Rao's code computes the exact Walsh–Hadamard transform and pays for the powers of
+  two; it then uses the unchanged Johnson–Frigo constants. It has no operation counter.
+- The o(N log N) preprints of autumn 2026 give no finite power-of-two circuits or counts.
+- Code and web searches for our numbers (1140, 33068, 162920, …) returned nothing.
+
+What is new here is therefore the absorption of the halving into the scale factors (which
+moves the gain from astronomically large N down to N = 64), the explicit counts, and the
+Lean proof at N = 64. Using the 20-operation step inside Alman–Rao's reduction is an
+obvious next step that others had noted but not carried out.
+
+**Not checked.** Google Scholar's full list of papers citing Alman–Rao; most of the ~180
+working notes in the Walsh–Hadamard repository; Reddit, MathOverflow, X; the
+bigospeedrun.com exact-DFT leaderboard; Lundy–Van Buskirk's full text and Van Buskirk's
+code; Duhamel–Vetterli's 1990 tables; hardware, shift-and-add and patent literature;
+whether Sergeev's 3.76875 construction beats Johnson–Frigo at any N ≤ 4096 (it gives no
+finite counts).
 
 **Cost model.** Real additions, subtractions and multiplications by a constant each cost 1,
 *including* multiplications by 1/2. Negation and multiplication by ±1, ±i are free. This is
@@ -69,8 +113,9 @@ is why their algorithm only wins beyond about 2^48 points, and why a naive use o
 20-operation step only wins from 2^18.
 
 **Caveats.**
-- "Lowest in print" rests on a limited literature search (see docs/plan.md). Sergeev's 2017
-  algorithm has a better leading constant than Johnson–Frigo but gives no exact counts.
+- "Lowest in print" rests on the literature check above, which is broad but not exhaustive.
+  Sergeev's 2017 algorithm has a better leading constant than Johnson–Frigo but gives no
+  exact counts.
 - The asymptotic constant of this construction is 11/3 ≈ 3.667 (from Alman–Rao's Lemma 1.1
   with c = 5/6). The claimed o(N log N) results of autumn 2026 beat any constant in the
   limit, at sizes nobody can name.
