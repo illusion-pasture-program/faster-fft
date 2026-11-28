@@ -98,8 +98,10 @@ published count" is a claim about the literature, not a theorem.
    `x[4m+1] ± x[4m−1]` of all recursion levels come first and form Walsh–Hadamard blocks;
    the rest is plane rotations and butterflies. We also merge the size-2 base transform into
    the block, which doubles those blocks. (Alman–Rao keep it outside, `H'_2 = I_2`.) At
-   N = 64 this gives four 8-point blocks, each saving 4 complex operations less one
-   rescaling, and that is where the 12 saved operations come from.
+   N = 64 this gives four 8-point blocks. Against Johnson–Frigo (912 additions, 240
+   multiplications) the program has 872 additions and 268 multiplications: 40 additions
+   saved, 8 multiplications by 1/2 added, and 20 multiplications added where a scale factor
+   that used to be exactly 1 no longer is. Net 12.
 2. Compute each block of 8 or more points with one layer of the 20-operation step for
    (1/2)·H₈ (github.com/jacobalansussman/wht-fewer-operations, verified here in
    `FasterFft/Wht8.lean`) and ordinary butterflies for the remaining bits.
