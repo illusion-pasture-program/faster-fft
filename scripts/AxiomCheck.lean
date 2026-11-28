@@ -7,3 +7,8 @@ import FasterFft
 #print axioms FasterFft.aro23_computes
 #print axioms FasterFft.h8half_computes
 #print axioms FasterFft.h8half_correct
+#print axioms FasterFft.RProg.run_sound
+#print axioms FasterFft.dft64_of_ok
+#print axioms FasterFft.fft64_cost
+#print axioms FasterFft.fft64_ok
+#print axioms FasterFft.fft64_correct
