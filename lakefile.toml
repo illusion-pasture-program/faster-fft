@@ -1,0 +1,18 @@
+name = "fasterfft"
+defaultTargets = ["FasterFft"]
+
+# Shared dependency folder for every Lean project on Lean v4.36.0, so Mathlib
+# is cloned and unpacked once, not per repo. Keyed by version: a project on a
+# different Lean/Mathlib must use a different folder, never this one.
+packagesDir = "../tools/lean-packages/v4.36.0"
+
+# Mathlib pinned to the tag matching lean-toolchain. Bump both together.
+# After changing it: `lake update mathlib` then `lake exe cache get`.
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4.git"
+rev = "v4.36.0"
+
+# Definitions, specs and proofs. Root module: FasterFft.lean.
+[[lean_lib]]
+name = "FasterFft"
