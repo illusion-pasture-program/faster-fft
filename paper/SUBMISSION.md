@@ -58,8 +58,14 @@ date and rule before acting; this file will go stale.
 
 - [ ] Put the real author name and affiliation in `fft-opcount.tex`.
 - [ ] Complete the AI-use paragraph truthfully (what you personally reviewed).
-- [ ] Check every reference against its source (authors, year, pages, arXiv number). The
-      Yao–Liu entry lacks first names; Zheng–Li–Li lacks pages.
+- [x] References checked mechanically on 2026-11-28: all 12 journal/conference entries
+      found in Crossref with matching authors, title, venue, volume and pages (DOIs now in
+      the bibliography); both arXiv numbers resolve to the stated papers; the two GitHub
+      references exist with the stated titles and dates. Not confirmed by a registry:
+      the end page and "vol. 33" of Yavne 1968 (Crossref lists only the start page, 115);
+      the LNCS volume numbers 4851 and 12699; Crossref dates Sergeev's paper 2016 although
+      volume 53(3) is the 2017 issue. That a paper exists does not show it says what we
+      cite it for; that still needs a human read.
 - [ ] Re-derive the Zheng–Li–Li totals from their paper yourself, or state that they were
       computed by the AI from the paper's recurrences.
 - [ ] Read the Lean statements `fft64_cost`, `fft64_correct`, `dft`, `RProg.cost`,
